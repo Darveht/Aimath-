@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>AI Pro - Asistente de Aprendizaje</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-primary: #ffffff;
+            --bg-secondary: #f7f7f7;
+            --border-color: #e5e7eb;
+            --text-primary: #111827;
+            --text-secondary: #6b7280;
+            --accent-yellow: #facc15; /* yellow-400 */
+            --accent-blue: #3b82f6;
+        }
+        html, body { height: 100%; overflow: hidden; }
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-secondary);
+            color: var(--text-primary);
+        }
+        .app-wrapper { height: 100%; width: 100%; display: flex; flex-direction: column; background-color: var(--bg-primary); }
+        .view {
+            flex-grow: 1;
+            overflow-y: auto;
+            transition: opacity 0.3s ease, transform 0.3s ease;
+            background-color: var(--bg-secondary);
+        }
+        .view.hidden {
+            opacity: 0;
+            transform: scale(0.98);
+            pointer-events: none;
+            position: absolute;
+            width: 100%;
+            height: 100%;
+        }
+        .loader {
+            width: 50px;
+            aspect-ratio: 1;
+            border-radius: 50%;
+            border: 8px solid;
+            border-color: var(--border-color) #0000;
+            animation: l1 1s infinite;
+        }
+        @keyframes l1 {to{transform: rotate(.5turn)}}
+        .markdown-content h1, .markdown-content h2, .markdown-content h3 { font-weight: 700; margin-top: 1.5rem; margin-bottom: 0.75rem; border-bottom: 1px solid var(--border-color); padding-bottom: 0.25rem; }
+        .markdown-content ul, .markdown-content ol { list-style-position: inside; margin-left: 1rem; }
+        .markdown-content p { margin-bottom: 1rem; line-height: 1.6; }
+        .markdown-content code { background-color: #e5e7eb; color: var(--text-primary); padding: 0.2rem 0.4rem; border-radius: 0.25rem; font-family: monospace; }
+        .markdown-content strong { color: var(--accent-blue); }
+        .nav-tab.active svg, .nav-tab.active span { color: var(--accent-yellow); }
+        .chat-bubble { max-width: 80%; padding: 0.75rem 1rem; border-radius: 1.25rem; }
+        .chat-user { background-color: var(--accent-blue); color: white; border-bottom-right-radius: 0.25rem; align-self: flex-end; }
+        .chat-ai { background-color: #e5e7eb; color: var(--text-primary); border-bottom-left-radius: 0.25rem; align-self: flex-start; }
+        .subject-btn {
+            background-color: var(--bg-primary);
+            border: 1px solid var(--border-color);
+            transition: all 0.2s ease-in-out;
+        }
+        .subject-btn.active {
+            background-color: var(--accent-yellow);
+            color: var(--text-primary);
+            border-color: var(--accent-yellow);
+            font-weight: 700;
+        }
+        #language-selector {
+            -webkit-appearance: none;
+            -moz-appearance: none;
+            appearance: none;
+            background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236b7280' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e");
+            background-repeat: no-repeat;
+            background-position: right 0.5rem center;
+            background-size: 1.5em 1.5em;
+            padding-right: 2.5rem;
+        }
+        /* Keyboard Toggle Fix */
+        #keyboard-toggle:checked ~ .dot {
+            transform: translateX(1.5rem);
+        }
+        #keyboard-toggle:checked ~ .block {
+            background-color: var(--accent-yellow);
+        }
+        .dot { transition: transform 0.3s ease; }
+
+        /* Math Keyboard */
+        #math-keyboard {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(45px, 1fr));
+            gap: 8px;
+            padding: 1rem;
+            background-color: #e5e7eb; /* gray-200 */
+            border-top: 1px solid var(--border-color);
+        }
+        .math-key {
+            font-family: 'Times New Roman', serif;
+            font-size: 1.25rem;
+            font-weight: bold;
+            background-color: white;
+            color: var(--text-primary);
+            border: 1px solid #d1d5db; /* gray-300 */
+            border-radius: 8px;
+            padding: 0.5rem;
+            text-align: center;
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+        .math-key:active {
+            background-color: #fde047; /* yellow-300 */
+        }
+        /* Mic button animation */
+        #mic-btn.listening {
+            animation: pulse 1.5s infinite;
+        }
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(250, 204, 21, 0.7); }
+            70% { box-shadow: 0 0 0 20px rgba(250, 204, 21, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(250, 204, 21, 0); }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="app-wrapper">
+        
+        <header class="p-4 border-b border-gray-200 flex-shrink-0 bg-white">
+            <div class="flex justify-between items-center">
+                <div class="flex items-center gap-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="var(--accent-yellow)" stroke="black" stroke-width="1.5"><path d="M17.5,13.83c-1.24,2.26-3.8,3.67-6.5,3.67c-2.9,0-5.5-1.56-6.83-4.02C2.86,11.01,4.3,9.75,5.83,9.75 c1.32,0,2.33,0.69,2.83,1.5c1.23-1.47,3.06-2.5,5-2.5c0.79,0,1.53,0.18,2.2,0.5c1.41-0.21,2.75-0.08,4.17,0.25 C21.17,10.67,19.33,12.17,17.5,13.83z M12,1C5.92,1,1,5.92,1,12s4.92,11,11,11s11-4.92,11-11S18.08,1,12,1z"/></svg>
+                    <h1 class="text-2xl font-extrabold text-gray-800">AI Pro</h1>
+                </div>
+                <select id="language-selector" class="bg-gray-100 border border-gray-300 text-gray-900 text-sm font-semibold rounded-lg focus:ring-yellow-500 focus:border-yellow-500 block p-2">
+                    <option value="es">Español</option>
+                    <option value="en">English</option>
+                    <option value="fr">Français</option>
+                    <option value="pt">Português</option>
+                </select>
+            </div>
+            <div id="subject-selector" class="flex items-center justify-center gap-2 mt-4">
+                <button class="subject-btn font-semibold py-2 px-4 rounded-full" data-subject="Matemáticas" data-translate-key="subject_math"></button>
+                <button class="subject-btn font-semibold py-2 px-4 rounded-full" data-subject="Literatura" data-translate-key="subject_literature"></button>
+                <button class="subject-btn font-semibold py-2 px-4 rounded-full" data-subject="Geografía" data-translate-key="subject_geography"></button>
+            </div>
+        </header>
+
+        <main class="flex-grow relative overflow-hidden">
+            <!-- Camera View -->
+            <div id="camera-view" class="view p-4 flex flex-col h-full">
+                <div class="relative w-full flex-grow bg-gray-900 rounded-2xl overflow-hidden border border-gray-200 flex items-center justify-center">
+                    <video id="video" playsinline class="w-full h-full object-cover"></video>
+                    <div class="absolute inset-0 p-6 pointer-events-none"><div class="w-full h-full border-2 border-dashed border-white/40 rounded-xl"></div></div>
+                </div>
+                <div id="camera-error" class="text-red-500 text-center text-sm mt-2 hidden"></div>
+                <div class="flex justify-center items-center gap-8 py-4 flex-shrink-0 bg-gray-100">
+                    <button id="upload-btn" class="text-gray-500 hover:text-gray-900 transition p-4"><svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg></button>
+                    <button id="capture-btn" class="w-20 h-20 bg-yellow-400 rounded-full flex items-center justify-center transition-transform active:scale-90 ring-4 ring-white shadow-lg"><div class="w-16 h-16 rounded-full border-4 border-white"></div></button>
+                    <button id="switch-camera-btn" class="text-gray-500 hover:text-gray-900 transition p-4"><svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 4v6h6"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg></button>
+                </div>
+            </div>
+
+            <!-- Text/Chat View -->
+            <div id="text-view" class="view p-4 flex flex-col h-full hidden">
+                <div id="chat-container" class="flex-grow space-y-4 overflow-y-auto p-2"></div>
+                <div class="flex-shrink-0 bg-gray-100">
+                    <div class="flex items-center justify-end px-4 pt-2">
+                        <label for="keyboard-toggle" class="flex items-center cursor-pointer">
+                            <span class="mr-3 text-sm font-medium text-gray-900" data-translate-key="math_keyboard_label"></span>
+                            <div class="relative">
+                                <input type="checkbox" id="keyboard-toggle" class="sr-only">
+                                <div class="block bg-gray-300 w-14 h-8 rounded-full"></div>
+                                <div class="dot absolute left-1 top-1 bg-white w-6 h-6 rounded-full"></div>
+                            </div>
+                        </label>
+                    </div>
+                    <div class="flex items-center gap-2 p-4">
+                        <textarea id="text-input" rows="1" class="flex-grow bg-white border border-gray-300 rounded-full py-3 px-5 focus:outline-none focus:ring-2 focus:ring-yellow-400 resize-none" data-translate-key="chat_placeholder"></textarea>
+                        <button id="send-btn" class="bg-yellow-400 w-12 h-12 rounded-full flex items-center justify-center transition-transform active:scale-90 flex-shrink-0"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg></button>
+                    </div>
+                    <div id="math-keyboard" class="hidden"></div>
+                </div>
+            </div>
+            
+            <!-- Audio View -->
+            <div id="audio-view" class="view p-4 flex flex-col h-full items-center justify-between hidden">
+                <div id="audio-transcript-container" class="w-full max-w-2xl flex-grow space-y-4 overflow-y-auto p-2">
+                    <!-- Audio chat bubbles will appear here -->
+                </div>
+                <div class="flex flex-col items-center justify-center py-8">
+                     <button id="mic-btn" class="w-24 h-24 bg-yellow-400 rounded-full flex items-center justify-center transition-transform active:scale-90 shadow-lg">
+                        <svg id="mic-icon" xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><line x1="12" y1="19" x2="12" y2="23"></line><line x1="8" y1="23" x2="16" y2="23"></line></svg>
+                    </button>
+                    <p id="audio-status" class="mt-6 font-semibold text-gray-600" data-translate-key="audio_tap_to_speak"></p>
+                </div>
+            </div>
+
+            <!-- History View -->
+            <div id="history-view" class="view p-4 flex flex-col h-full hidden">
+                <h2 class="text-2xl font-bold mb-4 px-2 flex-shrink-0" data-translate-key="history_title"></h2>
+                <div id="history-list" class="flex-grow space-y-3 overflow-y-auto"><div id="no-history" class="text-center text-gray-500 pt-10" data-translate-key="history_empty"></div></div>
+            </div>
+
+            <!-- Solution View -->
+            <div id="solution-view" class="view flex-col h-full bg-gray-100 hidden">
+                <div id="solution-loading" class="flex flex-col items-center justify-center h-full"><div class="loader"></div><p class="mt-6 text-gray-500" data-translate-key="loading_text"></p></div>
+                <div id="solution-content" class="hidden flex-grow overflow-y-auto p-4 sm:p-6">
+                     <div id="graph-container" class="mb-6 hidden"><h3 class="text-lg font-bold mb-2 text-blue-600" data-translate-key="graph_title"></h3><canvas id="graph-canvas"></canvas></div>
+                    <div class="markdown-content"></div>
+                </div>
+                <div id="solution-actions" class="hidden p-4 flex-shrink-0 flex items-center justify-between border-t border-gray-200 bg-white">
+                    <button id="back-btn" class="text-gray-600 hover:text-gray-900 font-semibold py-2 px-4 rounded-lg transition" data-translate-key="button_back"></button>
+                    <button id="save-history-btn" class="bg-yellow-400 text-gray-900 font-bold py-2 px-5 rounded-lg hover:bg-yellow-500 transition" data-translate-key="button_save"></button>
+                </div>
+            </div>
+        </main>
+
+        <nav class="flex justify-around items-center bg-white border-t border-gray-200 p-2 flex-shrink-0">
+            <button class="nav-tab flex flex-col items-center text-gray-500 w-1/4 py-1 transition" data-view="camera-view"><svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg><span class="text-xs font-medium mt-1" data-translate-key="nav_camera"></span></button>
+            <button class="nav-tab flex flex-col items-center text-gray-500 w-1/4 py-1 transition" data-view="text-view"><svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span class="text-xs font-medium mt-1" data-translate-key="nav_text"></span></button>
+            <button class="nav-tab flex flex-col items-center text-gray-500 w-1/4 py-1 transition" data-view="audio-view"><svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><line x1="12" y1="19" x2="12" y2="23"></line><line x1="8" y1="23" x2="16" y2="23"></line></svg><span class="text-xs font-medium mt-1" data-translate-key="nav_audio"></span></button>
+            <button class="nav-tab flex flex-col items-center text-gray-500 w-1/4 py-1 transition" data-view="history-view"><svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 4v6h6"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg><span class="text-xs font-medium mt-1" data-translate-key="nav_history"></span></button>
+        </nav>
+        
+        <canvas id="canvas" class="hidden"></canvas>
+        <input type="file" id="file-input" class="hidden" accept="image/*">
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const state = {
+                currentView: 'camera-view',
+                previousView: 'camera-view',
+                currentSubject: 'Matemáticas',
+                currentLanguage: 'es',
+                history: [],
+                stream: null,
+                currentSolution: { question: '', answer: '' },
+                facingMode: 'environment',
+                chartInstance: null,
+                isRecognizing: false
+            };
+
+            const elements = {
+                views: document.querySelectorAll('.view'),
+                navTabs: document.querySelectorAll('.nav-tab'),
+                subjectBtns: document.querySelectorAll('.subject-btn'),
+                languageSelector: document.getElementById('language-selector'),
+                video: document.getElementById('video'),
+                captureBtn: document.getElementById('capture-btn'),
+                uploadBtn: document.getElementById('upload-btn'),
+                fileInput: document.getElementById('file-input'),
+                switchCameraBtn: document.getElementById('switch-camera-btn'),
+                cameraError: document.getElementById('camera-error'),
+                textInput: document.getElementById('text-input'),
+                sendBtn: document.getElementById('send-btn'),
+                chatContainer: document.getElementById('chat-container'),
+                historyList: document.getElementById('history-list'),
+                noHistoryMsg: document.getElementById('no-history'),
+                solutionView: document.getElementById('solution-view'),
+                solutionLoading: document.getElementById('solution-loading'),
+                solutionContent: document.getElementById('solution-content'),
+                solutionActions: document.getElementById('solution-actions'),
+                backBtn: document.getElementById('back-btn'),
+                saveHistoryBtn: document.getElementById('save-history-btn'),
+                canvas: document.getElementById('canvas'),
+                graphContainer: document.getElementById('graph-container'),
+                graphCanvas: document.getElementById('graph-canvas').getContext('2d'),
+                keyboardToggle: document.getElementById('keyboard-toggle'),
+                mathKeyboard: document.getElementById('math-keyboard'),
+                micBtn: document.getElementById('mic-btn'),
+                audioStatus: document.getElementById('audio-status'),
+                audioTranscriptContainer: document.getElementById('audio-transcript-container')
+            };
+            
+            const translations = {
+                es: {
+                    subject_math: 'Matemáticas', subject_literature: 'Literatura', subject_geography: 'Geografía',
+                    nav_camera: 'Cámara', nav_text: 'Texto', nav_history: 'Historial', nav_audio: 'Audio',
+                    chat_placeholder: 'Haz tu pregunta...',
+                    history_title: 'Historial de Consultas', history_empty: 'No hay consultas recientes.',
+                    loading_text: 'La IA está pensando...',
+                    graph_title: 'Gráfico de la Función',
+                    button_back: 'Volver', button_save: 'Guardar', button_saved: 'Guardado',
+                    welcome_math: 'Soy tu experto en matemáticas. ¿Necesitas resolver o graficar algo?',
+                    welcome_literature: 'Soy tu experto en literatura. Pregúntame sobre cualquier obra, autor o movimiento.',
+                    welcome_geography: 'Soy tu experto en geografía. ¿Qué lugar del mundo quieres explorar hoy?',
+                    cam_error: 'No se pudo acceder a la cámara.',
+                    math_keyboard_label: 'Teclado Matemático',
+                    audio_tap_to_speak: 'Toca el micrófono para hablar', audio_listening: 'Escuchando...', audio_processing: 'Procesando...'
+                },
+                en: {
+                    subject_math: 'Mathematics', subject_literature: 'Literature', subject_geography: 'Geography',
+                    nav_camera: 'Camera', nav_text: 'Text', nav_history: 'History', nav_audio: 'Audio',
+                    chat_placeholder: 'Ask your question...',
+                    history_title: 'Query History', history_empty: 'No recent queries.',
+                    loading_text: 'The AI is thinking...',
+                    graph_title: 'Function Graph',
+                    button_back: 'Back', button_save: 'Save', button_saved: 'Saved',
+                    welcome_math: 'I am your math expert. Need to solve or graph something?',
+                    welcome_literature: 'I am your literature expert. Ask me about any work, author, or movement.',
+                    welcome_geography: 'I am your geography expert. What part of the world do you want to explore today?',
+                    cam_error: 'Could not access the camera.',
+                    math_keyboard_label: 'Math Keyboard',
+                    audio_tap_to_speak: 'Tap the microphone to speak', audio_listening: 'Listening...', audio_processing: 'Processing...'
+                },
+                fr: {
+                    subject_math: 'Mathématiques', subject_literature: 'Littérature', subject_geography: 'Géographie',
+                    nav_camera: 'Caméra', nav_text: 'Texte', nav_history: 'Historique', nav_audio: 'Audio',
+                    chat_placeholder: 'Posez votre question...',
+                    history_title: 'Historique des requêtes', history_empty: 'Aucune requête récente.',
+                    loading_text: 'L\'IA réfléchit...',
+                    graph_title: 'Graphe de la fonction',
+                    button_back: 'Retour', button_save: 'Sauvegarder', button_saved: 'Enregistré',
+                    welcome_math: 'Je suis votre expert en mathématiques. Besoin de résoudre ou de graphiquer quelque chose ?',
+                    welcome_literature: 'Je suis votre expert en littérature. Interrogez-moi sur n\'importe quelle œuvre, auteur ou mouvement.',
+                    welcome_geography: 'Je suis votre expert en géographie. Quelle partie du monde voulez-vous explorer aujourd\'hui ?',
+                    cam_error: 'Impossible d\'accéder à la caméra.',
+                    math_keyboard_label: 'Clavier Mathématique',
+                    audio_tap_to_speak: 'Appuyez sur le micro pour parler', audio_listening: 'Écoute...', audio_processing: 'En traitement...'
+                },
+                pt: {
+                    subject_math: 'Matemática', subject_literature: 'Literatura', subject_geography: 'Geografia',
+                    nav_camera: 'Câmera', nav_text: 'Texto', nav_history: 'Histórico', nav_audio: 'Áudio',
+                    chat_placeholder: 'Faça sua pergunta...',
+                    history_title: 'Histórico de Consultas', history_empty: 'Nenhuma consulta recente.',
+                    loading_text: 'A IA está a pensar...',
+                    graph_title: 'Gráfico da Função',
+                    button_back: 'Voltar', button_save: 'Salvar', button_saved: 'Salvo',
+                    welcome_math: 'Sou o seu especialista em matemática. Precisa de resolver ou traçar um gráfico?',
+                    welcome_literature: 'Sou o seu especialista em literatura. Pergunte-me sobre qualquer obra, autor ou movimento.',
+                    welcome_geography: 'Sou o seu especialista em geografia. Que parte do mundo quer explorar hoje?',
+                    cam_error: 'Não foi possível aceder à câmera.',
+                    math_keyboard_label: 'Teclado Matemático',
+                    audio_tap_to_speak: 'Toque no microfone para falar', audio_listening: 'A ouvir...', audio_processing: 'A processar...'
+                }
+            };
+            
+            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            let recognition;
+
+            if (SpeechRecognition) {
+                recognition = new SpeechRecognition();
+                recognition.continuous = false;
+                recognition.lang = state.currentLanguage;
+                recognition.interimResults = false;
+                recognition.maxAlternatives = 1;
+
+                recognition.onstart = () => {
+                    state.isRecognizing = true;
+                    elements.micBtn.classList.add('listening');
+                    elements.audioStatus.textContent = translations[state.currentLanguage].audio_listening;
+                };
+
+                recognition.onresult = (event) => {
+                    const transcript = event.results[0][0].transcript;
+                    addAudioBubble(transcript, 'user');
+                    elements.audioStatus.textContent = translations[state.currentLanguage].audio_processing;
+                    const parts = [{ text: `${getAIPrompt(state.currentSubject, state.currentLanguage)}\n\nPregunta: "${transcript}"` }];
+                    callGeminiAPI(parts).then(answer => {
+                        addAudioBubble(answer, 'ai');
+                        speak(answer);
+                    });
+                };
+
+                recognition.onend = () => {
+                    state.isRecognizing = false;
+                    elements.micBtn.classList.remove('listening');
+                    elements.audioStatus.textContent = translations[state.currentLanguage].audio_tap_to_speak;
+                };
+
+                recognition.onerror = (event) => {
+                    console.error('Speech recognition error', event.error);
+                    state.isRecognizing = false;
+                    elements.micBtn.classList.remove('listening');
+                    elements.audioStatus.textContent = translations[state.currentLanguage].audio_tap_to_speak;
+                };
+            } else {
+                console.warn("Speech Recognition not supported");
+                // Disable audio feature if not supported
+                const audioNav = document.querySelector('.nav-tab[data-view="audio-view"]');
+                if(audioNav) audioNav.style.display = 'none';
+            }
+            
+            function speak(text) {
+                if ('speechSynthesis' in window) {
+                    const utterance = new SpeechSynthesisUtterance(text);
+                    utterance.lang = state.currentLanguage;
+                    window.speechSynthesis.speak(utterance);
+                }
+            }
+            
+            function addAudioBubble(text, type) {
+                const bubble = document.createElement('div');
+                bubble.className = `chat-bubble chat-${type}`;
+                bubble.innerHTML = marked.parse(text);
+                elements.audioTranscriptContainer.appendChild(bubble);
+                elements.audioTranscriptContainer.scrollTop = elements.audioTranscriptContainer.scrollHeight;
+            }
+
+            function setLanguage(lang) {
+                state.currentLanguage = lang;
+                if(recognition) recognition.lang = lang;
+                elements.languageSelector.value = lang;
+                document.documentElement.lang = lang;
+                
+                document.querySelectorAll('[data-translate-key]').forEach(el => {
+                    const key = el.dataset.translateKey;
+                    const translation = translations[lang][key];
+                    if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') {
+                        el.placeholder = translation;
+                    } else {
+                        el.textContent = translation;
+                    }
+                });
+                handleSubjectChange(state.currentSubject, true);
+            }
+
+            function getAIPrompt(subject, language) {
+                const basePrompt = `Eres AI Pro, un asistente de aprendizaje independiente. Nunca menciones que eres un modelo de IA, Gemini, o cualquier detalle sobre tu origen. Tu única identidad es AI Pro. Responde SIEMPRE en el idioma: ${language}.`;
+
+                switch (subject) {
+                    case 'Matemáticas':
+                        return `${basePrompt} Eres un tutor experto en álgebra, aritmética, geometría, cálculo y estadística. Resuelve el problema paso a paso.
+**Instrucción de Gráficos**: Si la consulta es una función o ecuación graficable (ej: y = x^2), además de la explicación, DEBES proporcionar los datos para el gráfico en un objeto JSON dentro de etiquetas [GRAPH_DATA] y [/GRAPH_DATA].
+El JSON debe tener la estructura: {"type": "line", "labels": [array de valores x], "datasets": [{"label": "función", "data": [array de valores y]}]}.
+Proporciona la explicación completa en Markdown.`;
+                    case 'Literatura':
+                        return `${basePrompt} Eres un experto en literatura universal. Analiza textos, resume obras, explica figuras retóricas, y contextualiza autores y movimientos literarios. Proporciona respuestas claras, estructuradas y bien fundamentadas.`;
+                    case 'Geografía':
+                        return `${basePrompt} Eres un experto en geografía física y humana. Describe lugares, explica fenómenos geográficos, analiza datos demográficos y proporciona información sobre capitales, países y accidentes geográficos. Sé claro y conciso.`;
+                }
+            }
+
+            async function callGeminiAPI(parts) {
+                const apiKey = ""; 
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+                const payload = { contents: [{ parts }] };
+                try {
+                    const response = await fetch(apiUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+                    if (!response.ok) throw new Error((await response.json()).error?.message || 'API request failed');
+                    const result = await response.json();
+                    if (result.candidates?.[0]?.content?.parts?.[0]?.text) return result.candidates[0].content.parts[0].text;
+                    throw new Error("Invalid response from API.");
+                } catch (error) {
+                    console.error("API Error:", error);
+                    return `Error: No se pudo obtener una respuesta de la IA. (${error.message})`;
+                }
+            }
+            
+            function createMathKeyboard() {
+                const keys = [
+                    { display: 'ƒ/b', insert: '\\frac{ }{ }', move: -4 }, { display: '√', insert: '\\sqrt{ }', move: -1 },
+                    { display: 'x²', insert: '^{ }', move: -1 }, { display: 'xₙ', insert: '_{ }', move: -1 },
+                    { display: '∫', insert: '\\int_{ }^{ }', move: -4 }, { display: '∑', insert: '\\sum_{n=1}^{∞}', move: -1 },
+                    'π', 'θ', '∞', '±', '≠', '≈', 'α', 'β', 'Δ', '∂', '(', ')'
+                ];
+                elements.mathKeyboard.innerHTML = '';
+                keys.forEach(key => {
+                    const keyElement = document.createElement('button');
+                    keyElement.className = 'math-key';
+                    if (typeof key === 'object') {
+                        keyElement.textContent = key.display;
+                        keyElement.dataset.insert = key.insert;
+                        if (key.move) keyElement.dataset.move = key.move;
+                    } else {
+                        keyElement.textContent = key;
+                        keyElement.dataset.insert = key;
+                    }
+                    elements.mathKeyboard.appendChild(keyElement);
+                });
+            }
+
+            function handleMathKeyClick(e) {
+                if (!e.target.classList.contains('math-key')) return;
+                
+                const input = elements.textInput;
+                const { value, selectionStart, selectionEnd } = input;
+                const { insert, move } = e.target.dataset;
+
+                input.value = value.slice(0, selectionStart) + insert + value.slice(selectionEnd);
+                
+                const newCursorPos = move ? selectionStart + insert.length + parseInt(move) : selectionStart + insert.length;
+                input.focus();
+                input.setSelectionRange(newCursorPos, newCursorPos);
+            }
+            
+            function switchView(viewId) {
+                if (state.isRecognizing) recognition.stop();
+                if (window.speechSynthesis.speaking) window.speechSynthesis.cancel();
+                if (state.currentView !== 'solution-view') state.previousView = state.currentView;
+                state.currentView = viewId;
+                elements.views.forEach(view => view.classList.add('hidden'));
+                document.getElementById(viewId).classList.remove('hidden');
+                elements.navTabs.forEach(tab => tab.classList.toggle('active', tab.dataset.view === viewId));
+                if (viewId === 'camera-view') initCamera(); else stopCamera();
+                if (viewId === 'history-view') renderHistory();
+            }
+
+            async function initCamera() {
+                if (state.stream) stopCamera();
+                try {
+                    state.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: state.facingMode } });
+                    elements.video.srcObject = state.stream;
+                    await elements.video.play();
+                    elements.cameraError.classList.add('hidden');
+                } catch (err) {
+                    elements.cameraError.textContent = translations[state.currentLanguage].cam_error;
+                    elements.cameraError.classList.remove('hidden');
+                }
+            }
+
+            function stopCamera() {
+                if (state.stream) {
+                    state.stream.getTracks().forEach(track => track.stop());
+                    state.stream = null;
+                }
+            }
+
+            function renderGraph(data) {
+                if (state.chartInstance) state.chartInstance.destroy();
+                elements.graphContainer.classList.remove('hidden');
+                state.chartInstance = new Chart(elements.graphCanvas, {
+                    type: data.type || 'line',
+                    data: {
+                        labels: data.labels,
+                        datasets: data.datasets.map(dataset => ({
+                            ...dataset,
+                            borderColor: 'var(--accent-blue)',
+                            backgroundColor: 'rgba(59, 130, 246, 0.1)',
+                            tension: 0.1,
+                            borderWidth: 2,
+                            pointBackgroundColor: 'var(--accent-blue)',
+                            pointRadius: 3
+                        }))
+                    },
+                    options: {
+                        responsive: true, maintainAspectRatio: true,
+                        scales: {
+                            x: { ticks: { color: 'var(--text-secondary)' }, grid: { color: 'var(--border-color)' } },
+                            y: { ticks: { color: 'var(--text-secondary)' }, grid: { color: 'var(--border-color)' } }
+                        },
+                        plugins: { legend: { labels: { color: 'var(--text-primary)' } } }
+                    }
+                });
+            }
+            
+            function processAndSolve(parts, question) {
+                resetSolutionView();
+                switchView('solution-view');
+                callGeminiAPI(parts).then(answer => {
+                    state.currentSolution = { question, answer };
+                    showSolution(answer);
+                });
+            }
+
+            function showSolution(fullAnswer) {
+                elements.solutionLoading.classList.add('hidden');
+                const graphDataRegex = /\[GRAPH_DATA\](.*?)\[\/GRAPH_DATA\]/s;
+                const match = fullAnswer.match(graphDataRegex);
+                let textAnswer = fullAnswer;
+
+                if (match && match[1]) {
+                    try {
+                        const graphData = JSON.parse(match[1]);
+                        renderGraph(graphData);
+                        textAnswer = fullAnswer.replace(graphDataRegex, '').trim();
+                    } catch (e) { console.error("Error parsing graph JSON:", e); }
+                }
+                
+                elements.solutionContent.querySelector('.markdown-content').innerHTML = marked.parse(textAnswer);
+                elements.solutionContent.classList.remove('hidden');
+                elements.solutionActions.classList.remove('hidden');
+                elements.saveHistoryBtn.textContent = translations[state.currentLanguage].button_save;
+                elements.saveHistoryBtn.disabled = false;
+            }
+
+            function resetSolutionView() {
+                elements.solutionLoading.classList.remove('hidden');
+                elements.solutionContent.classList.add('hidden');
+                elements.solutionActions.classList.add('hidden');
+                elements.graphContainer.classList.add('hidden');
+                if (state.chartInstance) state.chartInstance.destroy();
+                elements.solutionContent.querySelector('.markdown-content').innerHTML = '';
+            }
+            
+            function saveToHistory() {
+                if(state.currentSolution.question && state.currentSolution.answer) {
+                    state.history.unshift({...state.currentSolution});
+                    elements.saveHistoryBtn.textContent = translations[state.currentLanguage].button_saved;
+                    elements.saveHistoryBtn.disabled = true;
+                }
+            }
+            
+            function renderHistory() {
+                elements.historyList.innerHTML = '';
+                if (state.history.length === 0) {
+                    elements.noHistoryMsg.classList.remove('hidden');
+                    return;
+                }
+                elements.noHistoryMsg.classList.add('hidden');
+                state.history.forEach((item) => {
+                    const div = document.createElement('div');
+                    div.className = "bg-white p-4 rounded-lg cursor-pointer hover:bg-gray-50 transition border border-gray-200";
+                    div.innerHTML = `<p class="font-semibold truncate">${item.question}</p><p class="text-sm text-gray-500">Ver solución</p>`;
+                    div.onclick = () => {
+                        state.currentSolution = item;
+                        resetSolutionView();
+                        switchView('solution-view');
+                        showSolution(item.answer);
+                        elements.saveHistoryBtn.textContent = translations[state.currentLanguage].button_saved;
+                        elements.saveHistoryBtn.disabled = true;
+                    };
+                    elements.historyList.appendChild(div);
+                });
+            }
+            
+            function handleSubjectChange(subject, forceUpdate = false) {
+                if (state.currentSubject === subject && !forceUpdate) return;
+                state.currentSubject = subject;
+                elements.subjectBtns.forEach(btn => {
+                    btn.classList.toggle('active', btn.dataset.subject === subject);
+                });
+                const welcomeKeys = {
+                    'Matemáticas': 'welcome_math',
+                    'Literatura': 'welcome_literature',
+                    'Geografía': 'welcome_geography'
+                };
+                elements.chatContainer.innerHTML = `<div class="chat-bubble chat-ai">${translations[state.currentLanguage][welcomeKeys[subject]]}</div>`;
+                elements.audioTranscriptContainer.innerHTML = `<div class="chat-bubble chat-ai">${translations[state.currentLanguage][welcomeKeys[subject]]}</div>`;
+            }
+
+            // --- Event Handlers ---
+            elements.languageSelector.addEventListener('change', (e) => setLanguage(e.target.value));
+            elements.navTabs.forEach(tab => tab.addEventListener('click', () => switchView(tab.dataset.view)));
+            elements.subjectBtns.forEach(btn => btn.addEventListener('click', () => handleSubjectChange(btn.dataset.subject)));
+
+            elements.keyboardToggle.addEventListener('change', (e) => {
+                elements.mathKeyboard.classList.toggle('hidden', !e.target.checked);
+            });
+            elements.mathKeyboard.addEventListener('click', handleMathKeyClick);
+
+            elements.micBtn.addEventListener('click', () => {
+                if (!recognition) return;
+                if (state.isRecognizing) {
+                    recognition.stop();
+                } else {
+                    recognition.start();
+                }
+            });
+
+            elements.captureBtn.addEventListener('click', () => {
+                const context = elements.canvas.getContext('2d');
+                elements.canvas.width = elements.video.videoWidth;
+                elements.canvas.height = elements.video.videoHeight;
+                context.drawImage(elements.video, 0, 0, elements.canvas.width, elements.canvas.height);
+                const base64ImageData = elements.canvas.toDataURL('image/png').split(',')[1];
+                const parts = [{ text: getAIPrompt(state.currentSubject, state.currentLanguage) }, { inline_data: { mime_type: "image/png", data: base64ImageData } }];
+                processAndSolve(parts, `Consulta visual de ${state.currentSubject}`);
+            });
+            
+            elements.uploadBtn.addEventListener('click', () => elements.fileInput.click());
+
+            elements.fileInput.addEventListener('change', (event) => {
+                const file = event.target.files[0]; if (!file) return;
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    const base64ImageData = e.target.result.split(',')[1];
+                    const parts = [{ text: getAIPrompt(state.currentSubject, state.currentLanguage) }, { inline_data: { mime_type: "image/png", data: base64ImageData } }];
+                    processAndSolve(parts, `Consulta de archivo: ${file.name}`);
+                };
+                reader.readAsDataURL(file);
+                event.target.value = '';
+            });
+
+            elements.switchCameraBtn.addEventListener('click', () => {
+                state.facingMode = state.facingMode === 'user' ? 'environment' : 'user';
+                initCamera();
+            });
+
+            const handleTextSubmit = async () => {
+                const question = elements.textInput.value.trim(); if (!question) return;
+                elements.chatContainer.innerHTML += `<div class="chat-bubble chat-user">${question}</div>`;
+                elements.chatContainer.scrollTop = elements.chatContainer.scrollHeight;
+                elements.textInput.value = '';
+                const parts = [{ text: `${getAIPrompt(state.currentSubject, state.currentLanguage)}\n\nPregunta: "${question}"` }];
+                processAndSolve(parts, question);
+            };
+
+            elements.sendBtn.addEventListener('click', handleTextSubmit);
+            elements.textInput.addEventListener('keypress', (e) => { if (e.key === 'Enter') handleTextSubmit(); });
+            elements.backBtn.addEventListener('click', () => switchView(state.previousView));
+            elements.saveHistoryBtn.addEventListener('click', saveToHistory);
+
+            // Initial setup
+            createMathKeyboard();
+            const userLang = navigator.language.split('-')[0];
+            const supportedLangs = ['es', 'en', 'fr', 'pt'];
+            const initialLang = supportedLangs.includes(userLang) ? userLang : 'es';
+            setLanguage(initialLang);
+            
+            handleSubjectChange(state.currentSubject, true);
+            switchView('camera-view');
+        });
+    </script>
+</body>
+</html>
+```</immersive>
