@@ -388,7 +388,9 @@
             
             function speak(text) {
                 if ('speechSynthesis' in window) {
-                    const utterance = new SpeechSynthesisUtterance(text);
+                    // Limpiar el texto de Markdown para una mejor pronunciación
+                    const cleanText = text.replace(/(\*|_|`|#|\[|\]|\(|\))/g, "");
+                    const utterance = new SpeechSynthesisUtterance(cleanText);
                     utterance.lang = state.currentLanguage;
                     window.speechSynthesis.speak(utterance);
                 }
@@ -437,7 +439,7 @@ Proporciona la explicación completa en Markdown.`;
             }
 
             async function callGeminiAPI(parts) {
-                const apiKey = ""; 
+                const apiKey = ""; // ¡IMPORTANTE! La clave se inserta de forma segura en el entorno de ejecución.
                 const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
                 const payload = { contents: [{ parts }] };
                 try {
@@ -709,4 +711,3 @@ Proporciona la explicación completa en Markdown.`;
     </script>
 </body>
 </html>
-```</immersive>
